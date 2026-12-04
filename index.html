@@ -269,6 +269,21 @@ function label(th){
 function rangeLabel(e){ const lo=label(e.th-1.645*e.se), hi=label(e.th+1.645*e.se); return lo===hi?lo:`${lo} – ${hi}`; }
 
 /* pick the unused item whose difficulty is closest to θ̂ (random among ties) */
+/* 選題規則：
+   1. 每部分第一題從「目前估計 − 1 級」開始（暖身，之後答對才往上）。
+   2. 每題難度最多比上一題高或低 1 級，不會跳級。
+   3. 挑最接近目標難度、還沒出過的題目（同難度隨機）。 */
+const RAMP_START = 1, MAX_STEP = 1;
+function targetB(hist, bOfHist, th){
+  if(!hist.length) return th - RAMP_START;
+  const prev = bOfHist(hist[hist.length-1]);
+  return Math.max(prev-MAX_STEP, Math.min(prev+MAX_STEP, th));
+}
+/* 程度附近的題目用完：剩下的題目都比估計低或高 1 級以上，再出也沒有資訊，直接結束這一部分 */
+function exhaustedNear(pool, used, bOf, th){
+  const rest = range(pool.length).filter(i=>!used.has(i));
+  return !rest.length || Math.min(...rest.map(i=>Math.abs(bOf(i)-th))) > 1.0;
+}
 function pickItem(pool, used, bOf, th){
   const cand = range(pool.length).filter(i=>!used.has(i));
   if(!cand.length) return null;
@@ -428,7 +443,7 @@ function fastStreak(hist, key){ const last=hist.slice(-3); return last.length===
 function oneItem({key, hist, curKey, pool, bOf, thNow, stemOf, optCls, stop, nextPhase, intro}){
   if(ST[curKey]==null){
     const used=new Set(hist.map(h=>h.i));
-    const i=pickItem(pool, used, bOf, thNow());
+    const i=pickItem(pool, used, bOf, targetB(hist, h=>bOf(h.i), thNow()));
     if(i==null){ go(nextPhase); return; }
     ST[curKey]=i; ST.ord[key+i]=shuffle(range(pool[i].o.length)); ST.ans=null; save();
   }
@@ -445,7 +460,8 @@ function oneItem({key, hist, curKey, pool, bOf, thNow, stemOf, optCls, stop, nex
     if(ST.ans==null) return;
     hist.push({i, v:ST.ans, t:Date.now()-itemStart});
     ST[curKey]=null; ST.ans=null;
-    if(stop()) go(nextPhase); else run();
+    const nearGone = hist.length>=8 && exhaustedNear(pool, new Set(hist.map(h=>h.i)), bOf, thNow());
+    if(stop() || nearGone) go(nextPhase); else run();
   };
 }
 function mIntro(){ introScreen('Part 1B　單字字義',`<p>選出畫底線單字的中文意思。題目會依照你的作答變難或變簡單。不知道就選「不知道」。</p><p class="mute small">約 ${M_MIN}–${M_MAX} 題，一次一題。</p>`,'m'); }
@@ -508,7 +524,9 @@ function rPassage(){
     ST.rCur=null; ST.rAns={};
     const h=ST.rHist, sc=k=>h[k].ans.filter(v=>v===0).length;
     const bottomOut = h.length>=2 && READING[h[h.length-1].p].lv===0 && READING[h[h.length-2].p].lv===0 && sc(h.length-1)<2 && sc(h.length-2)<2;
-    if(h.length>=R_MAX || bottomOut || (h.length>=R_MIN && estRead(ST).se<R_SE)) go('done'); else run();
+    const lastLv=READING[h[h.length-1].p].lv, usedP=new Set(h.map(x=>x.p));
+    const ceiling = lastLv===4 && sc(h.length-1)>=2 && !READING.some((R,p)=>R.lv===4 && !usedP.has(p));
+    if(h.length>=R_MAX || bottomOut || ceiling || (h.length>=R_MIN && estRead(ST).se<R_SE)) go('done'); else run();
   };
 }
 
