@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>英文程度分級測驗 English Placement Test</title>
 <style>
 :root{
@@ -126,6 +126,36 @@ main.enter{animation:rise .22s var(--ease) both}
 .meter i{transform-origin:left center;animation:grow .6s var(--ease) both}
 .calc{height:2px;background:var(--line);overflow:hidden;margin:18px 0;max-width:240px}
 .calc i{display:block;width:40%;height:2px;background:var(--fg);animation:sweep .8s ease-in-out infinite}
+/* ---- action bar: main button always reachable ---- */
+.actions{position:sticky;bottom:0;z-index:4;background:var(--bg);margin-top:14px;padding:10px 0 calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.cktitle{margin:0 0 2px}
+.cksub{margin:0 0 4px}
+/* ---- iPhone-first sizing (≤ 480px wide) ---- */
+@media (max-width:480px){
+  html,body{font-size:16px}
+  main{padding:14px 16px 24px}
+  header.bar .in{padding:8px 16px;font-size:13px}
+  h1{font-size:23px}
+  h2{font-size:18px;margin:20px 0 6px}
+  .cktitle{font-size:18px}
+  .btn{padding:12px 20px}
+  .actions .btn{width:100%;padding:13px 20px;font-size:16px}
+  .grid{gap:6px;margin-top:10px}
+  .tile{padding:0 6px;min-height:44px;display:flex;align-items:center;justify-content:center;font-size:17px}
+  .one .qn{margin-top:2px}
+  .one .stem{font-size:19px;margin:6px 0 12px;line-height:1.5}
+  .one .opt{padding:11px 12px;font-size:16px}
+  .opt.en{font-size:16px}
+  .opts{gap:6px}
+  .stem{font-size:18px}
+  .passage{font-size:17px;line-height:1.65}
+  .parts div{grid-template-columns:88px 1fr 48px;gap:8px;font-size:14px}
+  .big{font-size:48px}
+  .sum3 .val{font-size:22px}
+  .sum3 div{padding:10px 8px}
+  .diag th{width:72px;font-size:13px;white-space:normal}
+  table{font-size:14px}
+}
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
@@ -167,6 +197,13 @@ const itemB = lv => lv + 0.5;    // 文法／閱讀：A1 題 0.5 … C1 題 4.5
 const CK1_PER_BAND = 8, CK1_PSEUDO = 16;     // 單字勾選第一輪：7 級 × 8 ＋ 16 假字 = 72
 const CK2_BANDS = 3, CK2_PER_BAND = 14, CK2_PSEUDO = 12;  // 第二輪：最接近程度的 3 級各加 14 ＋ 12 假字 = 54
 const CK_PER_PAGE = 18;
+/* 手機：依螢幕高度決定每頁字數，讓一頁的字和「下一頁」按鈕都在同一個畫面（每格 44px＋間距 6px，兩欄） */
+function ckPerPage(){
+  if(typeof window==='undefined' || window.innerWidth>480) return CK_PER_PAGE;
+  const rows=Math.floor((window.innerHeight-205)/50);
+  return rows>=9 ? 18 : 12;
+}
+const ckPer = () => (ST && ST.ckPer) || CK_PER_PAGE;
 const CK_WEIGHT = 0.5;           // 勾選題是自我評估，權重打折
 const M_MIN = 16, M_MAX = 24, M_SE = 0.30;   // 字義題
 const G_MIN = 15, G_MAX = 25, G_SE = 0.28;   // 文法題
@@ -249,7 +286,7 @@ function newState(student){
   sample(BANK.pseudo,CK1_PSEUDO).forEach(w=>items.push({w,t:'p',b:0,s:1}));
   return {
     v:VERSION, student, startedAt:Date.now(), finishedAt:null,
-    phase:'ckIntro', ckPage:0, ck2:false,
+    phase:'ckIntro', ckPage:0, ck2:false, ckPer:ckPerPage(),
     times:{}, curSec:null, secStart:null,
     ck:shuffle(items), ckSel:{}, ckPt:{},
     mHist:[], mCur:null, gHist:[], gCur:null, rHist:[], rCur:null,
@@ -267,7 +304,7 @@ function addStage2(){
   sample(BANK.pseudo.filter(w=>!used.has(w)),CK2_PSEUDO).forEach(w=>add.push({w,t:'p',b:0,s:2}));
   ST.ck.push(...shuffle(add)); ST.ck2=true; ST.ck2Bands=bands;
 }
-const CK_PAGES_TOTAL = Math.ceil((7*CK1_PER_BAND+CK1_PSEUDO)/CK_PER_PAGE) + Math.ceil((CK2_BANDS*CK2_PER_BAND+CK2_PSEUDO)/CK_PER_PAGE);
+const ckPagesTotal = () => Math.ceil((7*CK1_PER_BAND+CK1_PSEUDO)/ckPer()) + Math.ceil((CK2_BANDS*CK2_PER_BAND+CK2_PSEUDO)/ckPer());
 
 const SEC_OF = {ckIntro:'vocab',ck:'vocab',mIntro:'meaning',m:'meaning',gIntro:'grammar',g:'grammar',rIntro:'reading',r:'reading'};
 const SEC_NAME={vocab:'Part 1A 單字勾選',meaning:'Part 1B 單字字義',grammar:'Part 2 文法',reading:'Part 3 閱讀'};
@@ -283,12 +320,12 @@ function closeSection(){ if(ST.curSec){ ST.times[ST.curSec]=(ST.times[ST.curSec]
 
 function progressInfo(){
   const ph=ST.phase;
-  const units = ST.ckPage*1 + ST.mHist.length*0.5 + ST.gHist.length*0.6 + ST.rHist.length*3
+  const units = ST.ckPage*18/ckPer() + ST.mHist.length*0.5 + ST.gHist.length*0.6 + ST.rHist.length*3
     + (['gIntro','g','rIntro','r'].includes(ph)?Math.max(0,M_MAX-ST.mHist.length)*0.5*0.4:0)
     + (['rIntro','r'].includes(ph)?Math.max(0,G_MAX-ST.gHist.length)*0.6*0.4:0);
-  const total = CK_PAGES_TOTAL + M_MAX*0.5*0.8 + G_MAX*0.6*0.85 + R_MAX*3;
+  const total = (7*CK1_PER_BAND+CK1_PSEUDO+CK2_BANDS*CK2_PER_BAND+CK2_PSEUDO)/18 + M_MAX*0.5*0.8 + G_MAX*0.6*0.85 + R_MAX*3;
   let txt='';
-  if(ph==='ck') txt=`第 ${ST.ckPage+1} 頁 / ${CK_PAGES_TOTAL}`;
+  if(ph==='ck') txt=`第 ${ST.ckPage+1} 頁 / ${ckPagesTotal()}`;
   if(ph==='m') txt=`第 ${ST.mHist.length+1} 題`;
   if(ph==='g') txt=`第 ${ST.gHist.length+1} 題`;
   if(ph==='r') txt=`第 ${ST.rHist.length+1} 篇`;
@@ -367,17 +404,17 @@ function introScreen(title,lines,nextPhase){
 function ckIntro(){ introScreen('Part 1A　單字勾選',`
   <p>接下來會出現一些英文單字。<b>只點你確定知道中文意思的字</b>，不認識或不確定的就不要點。</p>
   <p>注意：<b>裡面混了一些「假字」</b>（看起來像英文但其實不存在）。點到假字會讓分數變低，所以請誠實作答。</p>
-  <p class="mute small">共 ${CK_PAGES_TOTAL} 頁，每頁 ${CK_PER_PAGE} 個字，一頁大約 30 秒。</p>`,'ck'); }
+  <p class="mute small">共 ${ckPagesTotal()} 頁，每頁 ${ckPer()} 個字，一頁大約 ${ckPer()>12?30:20} 秒。</p>`,'ck'); }
 function ckPage(){
-  const items=ST.ck.slice(ST.ckPage*CK_PER_PAGE,(ST.ckPage+1)*CK_PER_PAGE);
-  app.innerHTML=`<h2 style="margin-top:4px">點選你「知道意思」的字</h2><p class="mute small">不確定就不要點。點錯可以再點一次取消。</p>
+  const items=ST.ck.slice(ST.ckPage*ckPer(),(ST.ckPage+1)*ckPer());
+  app.innerHTML=`<h2 class="cktitle">點選你「知道意思」的字</h2><p class="mute small cksub">不確定就不要點，點錯可以再點一次取消。</p>
   <div class="grid">${items.map(it=>`<button class="tile ${ST.ckSel[it.w]?'on':''}" data-w="${esc(it.w)}">${esc(it.w)}</button>`).join('')}</div>
-  <div class="row"><button class="btn" id="nx">下一頁</button></div>`;
+  <div class="actions"><button class="btn" id="nx">下一頁</button></div>`;
   app.querySelectorAll('.tile').forEach(t=>t.onclick=()=>{ const w=t.dataset.w; ST.ckSel[w]=!ST.ckSel[w]; if(!ST.ckSel[w]) delete ST.ckSel[w]; t.classList.toggle('on'); save(); });
   $('#nx').onclick=()=>{
     ST.ckPt[ST.ckPage]=(ST.ckPt[ST.ckPage]||0)+(Date.now()-itemStart);
     ST.ckPage++;
-    if(ST.ckPage*CK_PER_PAGE>=ST.ck.length){ if(!ST.ck2){ addStage2(); run(); } else go('mIntro'); }
+    if(ST.ckPage*ckPer()>=ST.ck.length){ if(!ST.ck2){ addStage2(); run(); } else go('mIntro'); }
     else run();
   };
 }
@@ -400,7 +437,7 @@ function oneItem({key, hist, curKey, pool, bOf, thNow, stemOf, optCls, stop, nex
     <div class="stem">${stemOf(it)}</div>
     ${optButtons(it.o, ST.ord[key+i], ST.ans, optCls)}
     <div class="warn" id="warn">${fastStreak(hist,key)?'你答得很快，請看清楚題目再作答。':''}</div>
-    <div class="row"><button class="btn" id="nx" ${ST.ans==null?'disabled':''}>下一題</button></div></div>`;
+    <div class="actions"><button class="btn" id="nx" ${ST.ans==null?'disabled':''}>下一題</button></div></div>`;
   app.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{
     ST.ans=+b.dataset.v; app.querySelectorAll('.opt').forEach(x=>x.classList.toggle('on',x===b)); $('#nx').disabled=false; save();
   });
