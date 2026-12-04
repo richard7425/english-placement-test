@@ -149,7 +149,7 @@ main.enter{animation:rise .22s var(--ease) both}
   .opts{gap:6px}
   .stem{font-size:18px}
   .passage{font-size:17px;line-height:1.65}
-  .parts div{grid-template-columns:88px 1fr 48px;gap:8px;font-size:14px}
+  .parts div{grid-template-columns:76px 1fr auto;gap:8px;font-size:14px}
   .big{font-size:48px}
   .sum3 .val{font-size:22px}
   .sum3 div{padding:10px 8px}
@@ -200,7 +200,7 @@ const CK_PER_PAGE = 18;
 /* 手機：依螢幕高度決定每頁字數，讓一頁的字和「下一頁」按鈕都在同一個畫面（每格 44px＋間距 6px，兩欄） */
 function ckPerPage(){
   if(typeof window==='undefined' || window.innerWidth>480) return CK_PER_PAGE;
-  const rows=Math.floor((window.innerHeight-205)/50);
+  const rows=Math.floor((window.innerHeight-190)/50);
   return rows>=9 ? 18 : 12;
 }
 const ckPer = () => (ST && ST.ckPer) || CK_PER_PAGE;
@@ -364,20 +364,18 @@ function renderStart(){
   app.innerHTML=`
   <p class="mute small">English Placement Test · A1–C1</p>
   <h1>英文程度分級測驗</h1>
-  <p>這份測驗用來了解你目前的英文程度，<b>不是考試，不用緊張</b>。題目會依照你的作答自動調整難度，所以每個人做到的題目都不一樣，遇到很難的題目也很正常。全部約 30 分鐘。</p>
+  <p>這份測驗用來了解你目前的英文程度，全部約 30 分鐘。</p>
   <div class="parts stagger">
     <div><b>Part 1 單字</b><span>勾選認識的字＋選出字義</span><span>約 9 分</span></div>
     <div><b>Part 2 文法</b><span>一次一題，選出正確用法</span><span>約 9 分</span></div>
-    <div><b>Part 3 閱讀</b><span>短文 4–5 篇，每篇 3 題</span><span>約 12 分</span></div>
+    <div><b>Part 3 閱讀</b><span>短文 4–5 篇</span><span>約 12 分</span></div>
   </div>
-  <p class="note"><b>最重要的規則：不會就選「不知道」，不要用猜的。</b>猜對的題目會讓後面的題目變得太難，結果反而不準。每題作答後就不能回頭修改。</p>
+  <p class="note"><b>最重要的規則：不會就選「不知道」，不要用猜的。</b></p>
   ${prog?`<p class="small">這台裝置上有一份<b>還沒做完</b>的測驗（${esc(prog.student.name||'未填姓名')}）。</p>
   <div class="row" style="margin-top:8px"><button class="btn" id="resume">繼續上次的測驗</button><button class="btn ghost" id="discard">刪除，重新開始</button></div><hr>`:''}
   <label class="f" for="nm">姓名</label><input type="text" id="nm" autocomplete="off">
-  <label class="f" for="nt">年級／備註（選填）</label><input type="text" id="nt" autocomplete="off" placeholder="例如：高二、上班族">
   <div class="row"><button class="btn" id="go">開始測驗</button></div>
-  <hr>
-  <details class="noprint"><summary>老師區</summary>
+  <details class="noprint" style="margin-top:28px"><summary>老師區</summary>
     <p class="small mute">學生做完後會下載一個結果檔（.json），用這裡打開就能看完整報告。</p>
     <div class="row" style="margin-top:8px"><label class="btn ghost" for="file" style="font-weight:600">開啟結果檔</label><input type="file" id="file" accept=".json,application/json" hidden></div>
     ${hist.length?`<h3>這台裝置上的紀錄</h3><table class="hist"><tr><th>姓名</th><th>日期</th><th>總結</th></tr>${hist.map((h,i)=>`<tr><td><button data-h="${i}">${esc(h.student.name||'（未填）')}</button></td><td>${new Date(h.finishedAt).toLocaleDateString('zh-TW')}</td><td>${esc(score(h).overall.label)}</td></tr>`).join('')}</table>`:''}
@@ -385,7 +383,7 @@ function renderStart(){
   $('#go').onclick=()=>{
     const name=$('#nm').value.trim();
     if(!name){ $('#nm').focus(); $('#nm').style.outline='2px solid var(--bad)'; return; }
-    ST=newState({name,note:$('#nt').value.trim()});
+    ST=newState({name,note:''});
     save(); run();
   };
   if(prog){ $('#resume').onclick=()=>{ ST=prog; ST.curSec=null; run(); }; $('#discard').onclick=()=>{ localStorage.removeItem(KEY_PROGRESS); renderStart(); }; }
@@ -416,13 +414,10 @@ function introScreen(title,lines,nextPhase){
 }
 
 /* ---- Part 1A ---- */
-function ckIntro(){ introScreen('Part 1A　單字勾選',`
-  <p>接下來會出現一些英文單字。<b>只點你確定知道中文意思的字</b>，不認識或不確定的就不要點。</p>
-  <p>注意：<b>裡面混了一些「假字」</b>（看起來像英文但其實不存在）。點到假字會讓分數變低，所以請誠實作答。</p>
-  <p class="mute small">共 ${ckPagesTotal()} 頁，每頁 ${ckPer()} 個字，一頁大約 ${ckPer()>12?30:20} 秒。</p>`,'ck'); }
+function ckIntro(){ introScreen('Part 1A　單字勾選',`<p>只點你<b>確定知道意思</b>的字。裡面有假字。</p>`,'ck'); }
 function ckPage(){
   const items=ST.ck.slice(ST.ckPage*ckPer(),(ST.ckPage+1)*ckPer());
-  app.innerHTML=`<h2 class="cktitle">點選你「知道意思」的字</h2><p class="mute small cksub">不確定就不要點，點錯可以再點一次取消。</p>
+  app.innerHTML=`<h2 class="cktitle">點選你知道意思的字</h2>
   <div class="grid">${items.map(it=>`<button class="tile ${ST.ckSel[it.w]?'on':''}" data-w="${esc(it.w)}">${esc(it.w)}</button>`).join('')}</div>
   <div class="actions"><button class="btn" id="nx">下一頁</button></div>`;
   app.querySelectorAll('.tile').forEach(t=>t.onclick=()=>{ const w=t.dataset.w; ST.ckSel[w]=!ST.ckSel[w]; if(!ST.ckSel[w]) delete ST.ckSel[w]; t.classList.toggle('on'); save(); });
@@ -448,7 +443,7 @@ function oneItem({key, hist, curKey, pool, bOf, thNow, stemOf, optCls, stop, nex
     ST[curKey]=i; ST.ord[key+i]=shuffle(range(pool[i].o.length)); ST.ans=null; save();
   }
   const i=ST[curKey], it=pool[i];
-  app.innerHTML=`<div class="one"><div class="qn">${intro} 第 ${hist.length+1} 題</div>
+  app.innerHTML=`<div class="one">
     <div class="stem">${stemOf(it)}</div>
     ${optButtons(it.o, ST.ord[key+i], ST.ans, optCls)}
     <div class="warn" id="warn">${fastStreak(hist,key)?'你答得很快，請看清楚題目再作答。':''}</div>
@@ -464,7 +459,7 @@ function oneItem({key, hist, curKey, pool, bOf, thNow, stemOf, optCls, stop, nex
     if(stop() || nearGone) go(nextPhase); else run();
   };
 }
-function mIntro(){ introScreen('Part 1B　單字字義',`<p>選出畫底線單字的中文意思。題目會依照你的作答變難或變簡單。不知道就選「不知道」。</p><p class="mute small">約 ${M_MIN}–${M_MAX} 題，一次一題。</p>`,'m'); }
+function mIntro(){ introScreen('Part 1B　單字字義',`<p>選出畫底線單字的中文意思。</p>`,'m'); }
 function mItem(){
   oneItem({key:'m', hist:ST.mHist, curKey:'mCur', pool:MEANING, intro:'單字字義',
     bOf:i=>BAND_B[MEANING[i].band], thNow:()=>estVocab(ST).th,
@@ -472,7 +467,7 @@ function mItem(){
     stop:()=>{ const n=ST.mHist.length; return n>=M_MAX || (n>=M_MIN && estVocab(ST).se<M_SE); },
     nextPhase:'gIntro'});
 }
-function gIntro(){ introScreen('Part 2　文法',`<p>選出最適合填入空格的答案。題目會依照你的作答變難或變簡單，看不懂的請選「不知道」。</p><p class="mute small">約 ${G_MIN}–${G_MAX} 題，一次一題。</p>`,'g'); }
+function gIntro(){ introScreen('Part 2　文法',`<p>選出最適合填入空格的答案。</p>`,'g'); }
 function gItem(){
   oneItem({key:'g', hist:ST.gHist, curKey:'gCur', pool:GRAMMAR, intro:'文法',
     bOf:i=>itemB(GRAMMAR[i].lv),
@@ -483,7 +478,7 @@ function gItem(){
 }
 
 /* ---- Part 3 reading (passage-level staircase) ---- */
-function rIntro(){ introScreen('Part 3　閱讀',`<p>共 4–5 篇短文，每篇 3 題。文章難度會依照你的作答調整。<b>請先讀完文章再作答</b>，可以回頭看文章，不會就選「不知道」。</p>`,'r'); }
+function rIntro(){ introScreen('Part 3　閱讀',`<p>每篇讀完再作答。</p>`,'r'); }
 function nextPassage(){
   const used=new Set(ST.rHist.map(h=>h.p));
   const avail=lv=>range(READING.length).filter(p=>READING[p].lv===lv && !used.has(p));
@@ -552,9 +547,9 @@ function showResult(S,B){
     <div><div class="lab">閱讀</div><div class="val">${S.reading.label}</div></div>
   </div>
   ${B.map((s,k)=>`<p class="reveal" style="animation-delay:${.35+k*.08}s">${s}</p>`).join('')}
-  <p class="mute small">總共花了 ${fmtTime(ST.finishedAt-ST.startedAt)}。CEFR 等級是教學參考用的估計，不是正式認證。詳細的分析老師會再跟你說明。</p>
+  <p class="mute small">用時 ${fmtTime(ST.finishedAt-ST.startedAt)}</p>
   <hr>
-  <p>請按下面的按鈕<b>下載結果檔</b>，然後把檔案傳給老師（LINE、email 都可以）。</p>
+  <p>請下載結果檔，傳給老師。</p>
   <div class="row"><button class="btn" id="dl">下載結果檔</button></div>`;
   $('#dl').onclick=()=>download(ST);
 }
