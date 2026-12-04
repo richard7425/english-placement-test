@@ -22,7 +22,7 @@ header.bar .in{max-width:760px;margin:0 auto;padding:10px 20px;display:flex;just
 header.bar .sec{font-weight:600}
 header.bar .meta{color:var(--mute);font-variant-numeric:tabular-nums}
 .prog{height:2px;background:var(--line)}
-.prog i{display:block;height:2px;background:var(--fg);width:0;transition:width .2s}
+.prog i{display:block;height:2px;background:var(--fg);width:0;transition:width .45s cubic-bezier(.2,.7,.2,1)}
 h1{font-size:26px;line-height:1.3;margin:8px 0 4px;font-weight:700;letter-spacing:.01em}
 h2{font-size:20px;margin:28px 0 8px;font-weight:700}
 h3{font-size:16px;margin:22px 0 6px;font-weight:700}
@@ -103,6 +103,32 @@ summary{cursor:pointer;font-weight:600}
 .one .stem{font-size:21px;margin:10px 0 16px}
 .one .opt{padding:12px 14px}
 .range{font-size:13px;color:var(--mute)}
+/* ---- motion: short, functional, off for reduced-motion ---- */
+:root{--ease:cubic-bezier(.2,.7,.2,1)}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes nudge{0%,100%{transform:none}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes sweep{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
+main.enter{animation:rise .22s var(--ease) both}
+.btn,.opt,.tile{transition:background-color .14s ease,color .14s ease,border-color .14s ease,transform .1s ease,opacity .14s ease}
+.btn:not(:disabled):active,.opt:active,.tile:active{transform:scale(.98)}
+@media (hover:hover){.opt:not(.on):hover,.tile:not(.on):hover{border-color:var(--mute)} .btn.ghost:hover{background:var(--soft)}}
+.warn:not(:empty){animation:nudge .28s ease 1}
+.stagger>*{animation:rise .32s var(--ease) both}
+.stagger>*:nth-child(2){animation-delay:.07s}.stagger>*:nth-child(3){animation-delay:.14s}
+.stagger>*:nth-child(4){animation-delay:.21s}.stagger>*:nth-child(5){animation-delay:.28s}
+.reveal{animation:rise .4s var(--ease) both}
+.big.reveal{animation-duration:.5s}
+.traj .est{stroke-dasharray:1;stroke-dashoffset:0;animation:draw .9s var(--ease) .1s both}
+.traj circle{animation:fade .25s ease both}
+.meter i{transform-origin:left center;animation:grow .6s var(--ease) both}
+.calc{height:2px;background:var(--line);overflow:hidden;margin:18px 0;max-width:240px}
+.calc i{display:block;width:40%;height:2px;background:var(--fg);animation:sweep .8s ease-in-out infinite}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
 .diag th{width:96px;font-size:14px;color:var(--fg);white-space:nowrap}
 .diag td{font-size:15px;line-height:1.65}
 </style>
@@ -152,6 +178,7 @@ const readSec = p => Math.round(8 + 0.15*(wordsOf(READING[p].text) + READING[p].
 /* ================= utilities ================= */
 const $ = s => document.querySelector(s);
 const app = $('#app');
+new MutationObserver(()=>{ app.classList.remove('enter'); void app.offsetWidth; app.classList.add('enter'); }).observe(app,{childList:true});
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function shuffle(a){ a=a.slice(); for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
 function sample(a,n){ return shuffle(a).slice(0,n); }
@@ -286,7 +313,7 @@ function renderStart(){
   <p class="mute small">English Placement Test · A1–C1</p>
   <h1>英文程度分級測驗</h1>
   <p>這份測驗用來了解你目前的英文程度，<b>不是考試，不用緊張</b>。題目會依照你的作答自動調整難度，所以每個人做到的題目都不一樣，遇到很難的題目也很正常。全部約 30 分鐘。</p>
-  <div class="parts">
+  <div class="parts stagger">
     <div><b>Part 1 單字</b><span>勾選認識的字＋選出字義</span><span>約 9 分</span></div>
     <div><b>Part 2 文法</b><span>一次一題，選出正確用法</span><span>約 9 分</span></div>
     <div><b>Part 3 閱讀</b><span>短文 4–5 篇，每篇 3 題</span><span>約 12 分</span></div>
@@ -456,15 +483,20 @@ function finish(){
   if(!hist.some(h=>h.startedAt===ST.startedAt)){ hist.unshift(ST); localStorage.setItem(KEY_HISTORY,JSON.stringify(hist.slice(0,40))); }
   $('#bar').hidden=true;
   const S=score(ST), B=studentBrief(ST,S);
+  const reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+  app.innerHTML=`<h1>測驗完成，辛苦了！</h1><p class="mute">正在計算你的結果…</p><div class="calc"><i></i></div>`;
+  setTimeout(()=>showResult(S,B), reduce?0:800);
+}
+function showResult(S,B){
   app.innerHTML=`<h1>測驗完成，辛苦了！</h1>
-  <p class="mute small" style="margin-bottom:0">你的整體英文程度大約是</p>
-  <div class="big">${S.overall.label}</div>
-  <div class="sum3">
+  <p class="mute small reveal" style="margin-bottom:0">你的整體英文程度大約是</p>
+  <div class="big reveal" style="animation-delay:.08s">${S.overall.label}</div>
+  <div class="sum3 stagger">
     <div><div class="lab">單字</div><div class="val">${S.vocab.label}</div></div>
     <div><div class="lab">文法</div><div class="val">${S.grammar.label}</div></div>
     <div><div class="lab">閱讀</div><div class="val">${S.reading.label}</div></div>
   </div>
-  ${B.map(s=>`<p>${s}</p>`).join('')}
+  ${B.map((s,k)=>`<p class="reveal" style="animation-delay:${.35+k*.08}s">${s}</p>`).join('')}
   <p class="mute small">總共花了 ${fmtTime(ST.finishedAt-ST.startedAt)}。CEFR 等級是教學參考用的估計，不是正式認證。詳細的分析老師會再跟你說明。</p>
   <hr>
   <p>請按下面的按鈕<b>下載結果檔</b>，然後把檔案傳給老師（LINE、email 都可以）。</p>
@@ -627,8 +659,8 @@ function trajSVG(pts){
   let s=`<svg viewBox="0 0 ${W} ${H}" class="traj" role="img" aria-label="每題作答後的程度估計">`;
   for(let k=1;k<=5;k++) s+=`<line x1="${L}" x2="${W-R}" y1="${y(k)}" y2="${y(k)}" class="gl"/><text x="${L-6}" y="${y(k+0.5)+4}" text-anchor="end" class="ax">${CEFR[k-1]}</text>`;
   const line=pts.map((p,i)=>p.th==null?null:`${x(i)},${y(p.th)}`).filter(Boolean);
-  s+=`<polyline points="${line.join(' ')}" class="est"/>`;
-  pts.forEach((p,i)=>{ s+=`<circle cx="${x(i)}" cy="${y(p.b+1)}" r="3.6" class="${p.ok?'ok':'ng'}"/>`; });
+  s+=`<polyline points="${line.join(' ')}" class="est" pathLength="1"/>`;
+  pts.forEach((p,i)=>{ s+=`<circle cx="${x(i)}" cy="${y(p.b+1)}" r="3.6" class="${p.ok?'ok':'ng'}" style="animation-delay:${Math.round(100+800*i/Math.max(1,n-1))}ms"/>`; });
   s+=`<text x="${W-R}" y="${H-4}" text-anchor="end" class="ax">作答順序 →</text></svg>`;
   return s+`<div class="legend">線：每題後的程度估計<i style="background:var(--fg)"></i>答對（放在題目難度的位置）<i style="border:1.6px solid var(--bad)"></i>答錯／不知道</div>`;
 }
@@ -674,7 +706,7 @@ function renderReport(r){
   <div class="big">${S.overall.label}</div>
   <p class="range" style="margin-top:2px">可能範圍 ${S.overall.range}</p>
   <p>${desc}</p>
-  <div class="sum3">
+  <div class="sum3 stagger">
     ${tile('單字',S.vocab,`字彙量約 ${S.sizeLo.toLocaleString()}–${S.sizeHi.toLocaleString()}`,vFast)}
     ${tile('文法',S.grammar,`${gRight} / ${r.gHist.length} 題`,gFast)}
     ${tile('閱讀',S.reading,`${rRight} / ${r.rHist.length*3} 題`,rFast)}
