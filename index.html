@@ -103,6 +103,8 @@ summary{cursor:pointer;font-weight:600}
 .one .stem{font-size:21px;margin:10px 0 16px}
 .one .opt{padding:12px 14px}
 .range{font-size:13px;color:var(--mute)}
+.diag th{width:96px;font-size:14px;color:var(--fg);white-space:nowrap}
+.diag td{font-size:15px;line-height:1.65}
 </style>
 <script>
 /* ================================================================
@@ -453,11 +455,131 @@ function finish(){
   const hist=JSON.parse(localStorage.getItem(KEY_HISTORY)||'[]');
   if(!hist.some(h=>h.startedAt===ST.startedAt)){ hist.unshift(ST); localStorage.setItem(KEY_HISTORY,JSON.stringify(hist.slice(0,40))); }
   $('#bar').hidden=true;
+  const S=score(ST), B=studentBrief(ST,S);
   app.innerHTML=`<h1>測驗完成，辛苦了！</h1>
-  <p>總共花了 ${fmtTime(ST.finishedAt-ST.startedAt)}。</p>
+  <p class="mute small" style="margin-bottom:0">你的整體英文程度大約是</p>
+  <div class="big">${S.overall.label}</div>
+  <div class="sum3">
+    <div><div class="lab">單字</div><div class="val">${S.vocab.label}</div></div>
+    <div><div class="lab">文法</div><div class="val">${S.grammar.label}</div></div>
+    <div><div class="lab">閱讀</div><div class="val">${S.reading.label}</div></div>
+  </div>
+  ${B.map(s=>`<p>${s}</p>`).join('')}
+  <p class="mute small">總共花了 ${fmtTime(ST.finishedAt-ST.startedAt)}。CEFR 等級是教學參考用的估計，不是正式認證。詳細的分析老師會再跟你說明。</p>
+  <hr>
   <p>請按下面的按鈕<b>下載結果檔</b>，然後把檔案傳給老師（LINE、email 都可以）。</p>
   <div class="row"><button class="btn" id="dl">下載結果檔</button></div>`;
   $('#dl').onclick=()=>download(ST);
+}
+
+/* ================= built-in analysis ================= */
+// 閱讀題型（依 READING 順序）
+const RTYPES=[['細節','細節','細節'],['細節','細節','細節'],['細節','推論','細節'],['主旨','細節','細節'],['細節','細節','推論'],
+              ['細節','細節','細節'],['細節','細節','細節'],['推論','細節','細節'],['概念','推論','作者態度'],['概念','推論','細節']];
+const RTYPE_TIP={
+  '細節':'細節題：練習先看題目、回到文章找關鍵字所在的句子，再比對選項的換句話說。',
+  '推論':'推論題：練習「文章沒有直接寫，但可以推出來」的題目，答案要有原文根據，不能憑感覺。',
+  '主旨':'主旨題：先抓每段第一句和結尾句，用一句話說出「這篇在講什麼」。',
+  '概念':'概念題：注意文章怎麼定義專有名詞，通常在冒號、破折號或 known as 後面。',
+  '作者態度':'作者態度題：注意轉折詞（however、yet、still）和評價用字，分辨作者的立場和他引述的別人意見。',
+};
+const MATERIAL={
+  'Pre-A1':'從國中一年級程度開始：字母拼讀、基本句型、Level 1 常用字。',
+  'A1':'國中一、二年級程度的教材，先穩固現在式、過去式和 Level 1–2 單字。',
+  'A2':'國中三年級到高一的銜接教材，重點是各種時態、比較級和 Level 2–3 單字。',
+  'B1':'高一、高二程度教材和學測基礎題型，單字以 Level 3–4 為主。',
+  'B2':'高三學測進階教材（混合題、篇章結構），單字以 Level 5–6 為主。',
+  'C1':'學測頂標以上：英文原文文章、學術字彙、進階寫作。',
+};
+const baseLevel=l=>l.replace(/[+−]/,'').replace('A1−','A1');
+const uniq=a=>[...new Set(a)];
+function vocabFrontier(r,S){
+  const mByBand=b=>{const hs=r.mHist.filter(h=>MEANING[h.i].band===b); return hs.length?hs.filter(h=>h.v===0).length/hs.length:null;};
+  for(const x of S.ck.bands.slice(0,6)){
+    if(!x.n) continue;
+    const m=mByBand(x.b);
+    if(x.k<0.7 || (m!==null && m<0.5 && r.mHist.filter(h=>MEANING[h.i].band===x.b).length>=2)) return x;
+  }
+  return null;
+}
+function diagnose(r,S){
+  const skills=[['單字',S.vocab],['文法',S.grammar],['閱讀',S.reading]];
+  const sorted=[...skills].sort((a,b)=>b[1].th-a[1].th), strong=sorted[0], weak=sorted[2];
+  const D={summary:'', vocab:'', grammar:[], reading:[], cross:[], focus:[], material:'', caution:[]};
+  D.summary = `整體程度約 ${S.overall.label}（可能範圍 ${S.overall.range}）。` +
+    (strong[1].th-weak[1].th>=0.75 ? `三項中${strong[0]}最強（${strong[1].label}），${weak[0]}最弱（${weak[1].label}）。`
+                                   : `三項程度相近（${skills.map(s=>s[0]+' '+s[1].label).join('、')}）。`);
+  // 單字
+  const fr=vocabFrontier(r,S);
+  if(fr){
+    const left=Math.round((1-fr.k)*BANK.counts[fr.b]/50)*50;
+    D.vocab = fr.b===1 ? `Level 1 的基礎字還有約 ${pct(1-fr.k)} 不熟，建議從 Level 1 開始系統背誦。`
+      : `${fr.b===2?'Level 1':'Level 1–'+(fr.b-1)} 大致掌握；Level ${fr.b} 約有 ${pct(1-fr.k)} 還不熟（約 ${left.toLocaleString()} 字），建議從 Level ${fr.b} 開始系統背誦。`;
+  } else {
+    const c1=S.ck.bands[6];
+    D.vocab = c1.k<0.6 ? `高中 Level 1–6 大致掌握（估計 ${S.sizeLo.toLocaleString()}–${S.sizeHi.toLocaleString()} 字），下一步是高中範圍以外的學術字彙。`
+                       : `字彙量已超出高中範圍，可以直接用英文原文閱讀累積進階字彙。`;
+  }
+  const cbw=r.mHist.filter(h=>r.ckSel[MEANING[h.i].w]&&h.v!==0).map(h=>MEANING[h.i].w);
+  if(cbw.length) D.vocab += `有 ${cbw.length} 個字勾了「認識」但字義答錯（${cbw.join(', ')}），可能只是看過、不確定意思，背單字時要確認中文意思。`;
+  // 文法
+  const gIdx=Math.max(0,Math.min(5,Math.floor(S.grammar.th)));   // 已達到的級數（0 = 未達 A1）
+  const gaps=uniq(r.gHist.filter(h=>h.v!==0 && GRAMMAR[h.i].lv<gIdx).map(h=>`${GRAMMAR[h.i].p}（${CEFR[GRAMMAR[h.i].lv]}）`));
+  const okSet=new Set(r.gHist.filter(h=>h.v===0).map(h=>h.i));
+  const nextPts = gIdx<5 ? uniq(GRAMMAR.map((g,i)=>({g,i})).filter(x=>x.g.lv===gIdx && !okSet.has(x.i)).map(x=>x.g.p)).slice(0,6) : [];
+  D.grammar.push(gIdx===0 ? `文法還沒達到 A1，先從最基本的句型開始。` : gaps.length ? `低於目前程度卻答錯，<b>優先補強</b>：${gaps.join('、')}。` : `目前程度以下的題目都答對，基礎穩定。`);
+  if(nextPts.length) D.grammar.push(`<b>下一步</b>（${CEFR[gIdx]} 常見重點，這次答錯或沒考到）：${nextPts.join('、')}。`);
+  else if(gIdx>=5) D.grammar.push('C1 句型大致掌握，可以把重點放在寫作中正確使用這些句型。');
+  // 閱讀
+  const passed=r.rHist.filter(h=>h.ans.filter(v=>v===0).length>=2).map(h=>READING[h.p].lv);
+  D.reading.push(passed.length ? `答對 2 題以上的文章中，最難的是 ${CEFR[Math.max(...passed)]} 程度。` : `這次的文章都只答對 1 題以下，閱讀需要從短文開始建立。`);
+  const ty={}; r.rHist.forEach(h=>h.ans.forEach((v,j)=>{const t=RTYPES[h.p][j]; ty[t]=ty[t]||{n:0,c:0}; ty[t].n++; if(v===0) ty[t].c++;}));
+  const weakT=Object.entries(ty).filter(([,x])=>x.n>=2 && x.c/x.n<0.5).map(([t])=>t);
+  const typeLine=Object.entries(ty).map(([t,x])=>`${t} ${x.c}/${x.n}`).join('、');
+  if(typeLine) D.reading.push(`各題型答對：${typeLine}。`);
+  weakT.forEach(t=>D.reading.push(RTYPE_TIP[t]));
+  // 三項比較
+  const avgVG=(S.vocab.th+S.grammar.th)/2;
+  if(S.reading.th-avgVG<=-0.75) D.cross.push(`字彙和文法都有 ${label(avgVG)} 左右，但閱讀跟不上：問題多半在閱讀量和閱讀策略，建議每週固定讀分級讀物，練習找關鍵句。`);
+  if(S.reading.th-avgVG>=0.75) D.cross.push(`閱讀理解比字彙和文法好：理解力不錯，但用字和句型不夠精確，寫作和翻譯時容易出錯，建議加強句型練習。`);
+  if(S.vocab.th-S.grammar.th>=0.75) D.cross.push('認識的字多但句型不穩：多做句型改寫和中翻英練習。');
+  if(S.grammar.th-S.vocab.th>=0.75) D.cross.push('文法觀念好但字彙量不足：每天固定背單字，並從閱讀中累積。');
+  // 上課重點（最多 3 點）
+  if(weak[0]==='單字' && fr) D.focus.push(`單字：從 Level ${fr.b} 開始，每週固定進度並小考。`);
+  if(gaps.length) D.focus.push(`文法補洞：${gaps.slice(0,3).map(g=>g.replace(/（.*）/,'')).join('、')}。`);
+  if(weak[0]==='閱讀' || weakT.length) D.focus.push(weakT.length?`閱讀：加強${weakT.join('、')}題。`:'閱讀：增加閱讀量，練習找主旨和關鍵句。');
+  if(nextPts.length && D.focus.length<3) D.focus.push(`文法進度：${nextPts.slice(0,3).join('、')}。`);
+  if(fr && !D.focus.some(f=>f.startsWith('單字')) && D.focus.length<3) D.focus.push(`單字：從 Level ${fr.b} 開始系統背誦。`);
+  // 教材
+  D.material = MATERIAL[baseLevel(S.overall.label)];
+  if(strong[1].th-weak[1].th>=0.75){
+    const wl=baseLevel(weak[1].label);
+    D.material += {'單字':`單字另外從 ${fr?'Level '+fr.b:'較低級別'} 補起。`,
+                   '文法':`文法另外從 ${wl} 程度的重點補起。`,
+                   '閱讀':`閱讀文章先選 ${wl} 程度（比整體簡單）的篇章建立信心，再逐步加深。`}[weak[0]];
+  }
+  // 可信度
+  const wide=e=>e.range.includes('–') && Math.abs(Math.floor(e.th+1.645*e.se)-Math.floor(e.th-1.645*e.se))>=2;
+  const wideSk=skills.filter(s=>wide(s[1])).map(s=>s[0]);
+  if(wideSk.length) D.caution.push(`${wideSk.join('、')}的可能範圍跨兩級以上，建議第一堂課用口說或寫作再確認。`);
+  if(S.rushed.reading.length||S.rushed.grammar>=0.25) D.caution.push('有作答過快的情形，相關項目的結果可能偏低。');
+  if(S.ck.F>0.15) D.caution.push('假字勾選偏多，單字勾選結果可能偏高。');
+  return D;
+}
+function studentBrief(r,S){
+  const skills=[['單字',S.vocab],['文法',S.grammar],['閱讀',S.reading]];
+  const sorted=[...skills].sort((a,b)=>b[1].th-a[1].th), strong=sorted[0], weak=sorted[2];
+  const out=[];
+  if(strong[1].th-weak[1].th<0.75) out.push('你的單字、文法、閱讀三項很平均，接下來可以一起往下一個程度前進。');
+  else {
+    out.push(`你的${strong[0]}是三項裡最好的，繼續保持！`);
+    const fr=vocabFrontier(r,S);
+    out.push({ '單字': fr?`接下來最需要加強的是單字，建議從 Level ${fr.b} 的單字開始背。`:'接下來最需要加強的是單字，可以多讀英文文章累積字彙。',
+               '文法': '接下來最需要加強的是文法，老師會幫你找出需要補的重點。',
+               '閱讀': '接下來最需要加強的是閱讀，建議多讀英文短文，練習抓文章重點。' }[weak[0]]);
+  }
+  if(S.rushed.reading.length||S.rushed.grammar>=0.25) out.push('有些題目你答得很快，結果可能比你實際的程度低一點。');
+  return out;
 }
 function download(r){
   const blob=new Blob([JSON.stringify(r)],{type:'application/json'});
@@ -523,6 +645,7 @@ const thFmt=e=>`θ = ${e.th.toFixed(2)} ± ${(1.645*e.se).toFixed(2)}`;
 function renderReport(r){
   clearInterval(tick); $('#bar').hidden=true;
   const S=score(r), d=new Date(r.finishedAt||r.startedAt), total=(r.finishedAt||Date.now())-r.startedAt;
+  const DG=diagnose(r,S);
   const ov=S.overall.label.replace(/[+−]/,''); const desc=LEVEL_DESC[ov]||LEVEL_DESC[S.overall.label]||'';
   const gWrong=r.gHist.filter(h=>h.v!==0).map(h=>({g:GRAMMAR[h.i],v:h.v}));
   const gRight=r.gHist.filter(h=>h.v===0).length;
@@ -558,6 +681,19 @@ function renderReport(r){
   </div>
   ${flags.length?`<div class="note small">${flags.map(f=>`<p>${f}</p>`).join('')}</div>`:''}
   <p class="small mute">「可能範圍」是 90% 信賴區間。範圍跨兩級時，代表學生在兩級之間，或這次作答的資訊不夠，可以參考下面的逐題紀錄。</p>
+
+  <h2>診斷與建議</h2>
+  <p>${DG.summary}</p>
+  <table class="diag">
+    <tr><th>單字</th><td>${DG.vocab}</td></tr>
+    <tr><th>文法</th><td>${DG.grammar.join('<br>')}</td></tr>
+    <tr><th>閱讀</th><td>${DG.reading.join('<br>')}</td></tr>
+    ${DG.cross.length?`<tr><th>三項比較</th><td>${DG.cross.join('<br>')}</td></tr>`:''}
+    <tr><th>建議教材</th><td>${DG.material}</td></tr>
+    ${DG.focus.length?`<tr><th>前幾堂課重點</th><td><ol style="margin:0;padding-left:1.2em">${DG.focus.map(f=>`<li>${f}</li>`).join('')}</ol></td></tr>`:''}
+    ${DG.caution.length?`<tr><th>可信度</th><td>${DG.caution.join('<br>')}</td></tr>`:''}
+  </table>
+  <p class="small mute">以上由測驗結果自動整理，請搭配你對學生的實際觀察使用。</p>
 
   <h2>單字</h2>
   <p class="small mute">${thFmt(S.vocab)}。勾選題分兩輪：第一輪每級 ${CK1_PER_BAND} 字，第二輪在最接近程度的 ${CK2_BANDS} 級（${(r.ck2Bands||[]).sort((a,b)=>a-b).map(BAND_NAME).join('、')}）各加 ${CK2_PER_BAND} 字。勾選率用假字校正：(勾選率 − 假字率) ÷ (1 − 假字率)。字彙量以高中參考詞彙表 Level 1–6（約 ${S.total.toLocaleString()} 字）估計。</p>
@@ -610,7 +746,15 @@ function renderReport(r){
       `單字：${S.vocab.label}（${S.vocab.range}；字彙量約 ${S.sizeLo.toLocaleString()}–${S.sizeHi.toLocaleString()}）`,
       `文法：${S.grammar.label}（${S.grammar.range}；${gRight}/${r.gHist.length} 題）`,
       `閱讀：${S.reading.label}（${S.reading.range}；${rRight}/${r.rHist.length*3} 題）`,
-      gWrong.length?`待加強文法：${gWrong.map(x=>x.g.p).join('、')}`:'',
+      '',
+      `【診斷】${DG.summary}`,
+      `單字：${DG.vocab}`,
+      `文法：${DG.grammar.join('').replace(/<[^>]+>/g,'')}`,
+      `閱讀：${DG.reading.join('').replace(/<[^>]+>/g,'')}`,
+      ...DG.cross,
+      `建議教材：${DG.material}`,
+      DG.focus.length?`前幾堂課重點：\n${DG.focus.map((f,k)=>`${k+1}. ${f}`).join('\n')}`:'',
+      ...DG.caution.map(c=>'注意：'+c),
       fast.length?`注意：${fast.join('、')}作答過快，結果可能不可信`:'',
       `用時：${fmtTime(total)}`,
     ].filter(Boolean).join('\n');
